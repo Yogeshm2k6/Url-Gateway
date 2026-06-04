@@ -5,9 +5,10 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (token: string, user: { id: string; email: string }) => void;
+  isDark: boolean;
 }
 
-export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps) {
+export default function AuthModal({ isOpen, onClose, onSuccess, isDark }: AuthModalProps) {
   if (!isOpen) return null;
 
   const [isRegister, setIsRegister] = useState(false);
@@ -53,16 +54,22 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden transform transition-all animate-in fade-in duration-200">
-        <div className="px-6 py-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Lock className="w-4 h-4 text-indigo-400" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className={`w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden transform transition-all ${
+        isDark ? "bg-slate-900 border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
+      }`}>
+        <div className={`px-6 py-4 border-b flex justify-between items-center ${
+          isDark ? "border-slate-800 bg-slate-900/50 text-white" : "border-slate-200 bg-slate-50 text-slate-900"
+        }`}>
+          <h2 className={`text-lg font-bold flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
+            <Lock className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
             {isRegister ? "Create Account" : "Welcome Back"}
           </h2>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            className={`p-1.5 rounded-lg transition-colors ${
+              isDark ? "text-slate-400 hover:text-white hover:bg-slate-800" : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+            }`}
           >
             <X className="w-4.5 h-4.5" />
           </button>
@@ -70,21 +77,21 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="flex items-start gap-2.5 p-3.5 bg-red-500/10 border border-red-500/20 rounded-xl text-red-200 text-xs">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3.5 bg-red-500/10 border border-red-500/20 rounded-xl text-red-700 dark:text-red-200 text-xs">
+              <AlertCircle className="w-4 h-4 text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="flex items-start gap-2.5 p-3.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-200 text-xs animate-pulse">
-              <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 p-3.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-700 dark:text-emerald-200 text-xs animate-pulse">
+              <CheckCircle className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Email Address</label>
+            <label className={`text-xs font-semibold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}`}>Email Address</label>
             <div className="relative">
               <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
               <input
@@ -93,13 +100,17 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="developer@aistudio.com"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-800/80 rounded-xl border border-slate-800 focus:border-slate-700/80 focus:ring-2 focus:ring-indigo-500/40 focus:outline-none text-white text-sm"
+                className={`w-full pl-10 pr-4 py-2.5 rounded-xl border focus:ring-2 focus:ring-indigo-500/40 focus:outline-none text-sm ${
+                  isDark 
+                    ? "bg-slate-800/80 border-slate-800 focus:border-slate-700 text-white" 
+                    : "bg-slate-50 border-slate-200 focus:border-indigo-300 text-slate-905"
+                }`}
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-400 font-sans">Password</label>
+            <label className={`text-xs font-semibold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}`}>Password</label>
             <div className="relative">
               <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
               <input
@@ -108,7 +119,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-800/80 rounded-xl border border-slate-800 focus:border-slate-700/80 focus:ring-2 focus:ring-indigo-500/40 focus:outline-none text-white text-sm"
+                className={`w-full pl-10 pr-4 py-2.5 rounded-xl border focus:ring-2 focus:ring-indigo-500/40 focus:outline-none text-sm ${
+                  isDark 
+                    ? "bg-slate-800/80 border-slate-800 focus:border-slate-700 text-white" 
+                    : "bg-slate-50 border-slate-200 focus:border-indigo-300 text-slate-905"
+                }`}
               />
             </div>
           </div>
@@ -116,7 +131,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-3 mt-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:text-slate-400 font-semibold rounded-xl text-white outline-none transform active:scale-98 transition duration-150 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 text-sm"
+            className="w-full py-3 mt-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:text-slate-405 font-semibold rounded-xl text-white outline-none transform active:scale-98 transition duration-150 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 text-sm cursor-pointer"
           >
             {isLoading ? (
               <span className="w-4.5 h-4.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
@@ -135,15 +150,17 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
                 setError(null);
                 setSuccess(null);
               }}
-              className="text-xs text-indigo-400 hover:text-indigo-300 font-medium hover:underline transition-colors"
+              className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 font-medium hover:underline transition-colors cursor-pointer"
             >
               {isRegister ? "Already matching? Sign in here" : "Don't have an account? Register free here"}
             </button>
           </div>
         </form>
 
-        <div className="bg-slate-950/30 px-6 py-4 border-t border-slate-800/60 flex items-center gap-2.5 text-[11px] text-slate-400">
-          <ShieldAlert className="w-3.5 h-3.5 text-indigo-400" />
+        <div className={`px-6 py-4 border-t flex items-center gap-2.5 text-[11px] ${
+          isDark ? "bg-slate-950/30 border-slate-800/60 text-slate-400" : "bg-slate-50 border-slate-200 text-slate-500"
+        }`}>
+          <ShieldAlert className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
           <span>Hashing is done using server-salted SHA256 structures.</span>
         </div>
       </div>

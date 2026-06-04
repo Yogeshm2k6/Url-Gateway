@@ -37,6 +37,11 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem("theme", isDark ? "dark" : "light");
+    if (isDark) {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
   }, [isDark]);
 
   // 2. Authentication States
@@ -301,7 +306,7 @@ export default function App() {
   const threatFlags = urls.filter(u => u.safetyVerdict === "malicious" || u.safetyVerdict === "suspicious").length;
 
   return (
-    <div className={`min-h-screen font-sans transition-colors duration-250 ${isDark ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-900"}`}>
+    <div className={`min-h-screen font-sans transition-colors duration-250 ${isDark ? "bg-slate-950 text-slate-100 dark" : "bg-slate-50 text-slate-900"}`}>
       
       {/* 1. MASTER VIEWPORT LAYER */}
       <div className="max-w-6xl mx-auto px-4 py-6 md:py-10 space-y-8">
@@ -316,8 +321,8 @@ export default function App() {
                 <Link2 className="w-5.5 h-5.5" />
               </div>
               <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">AI URL Gateway <span className="text-indigo-600 font-normal">AI</span></h1>
-                <p className="text-[10px] uppercase font-semibold text-slate-400 tracking-widest leading-none">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">URL Gateway <span className="text-indigo-600 font-normal">AI</span></h1>
+                <p className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-widest leading-none">
                   Smart Redirection & Visitor Tracing
                 </p>
               </div>
@@ -380,8 +385,8 @@ export default function App() {
               <TrendingUp className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xl md:text-2xl font-black font-mono tracking-tight leading-none">{totalClicks.toLocaleString()}</div>
-              <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">Total Clicks</div>
+              <div className={`text-xl md:text-2xl font-black font-mono tracking-tight leading-none ${isDark ? "text-white" : "text-slate-900"}`}>{totalClicks.toLocaleString()}</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">Total Clicks</div>
             </div>
           </div>
 
@@ -394,8 +399,8 @@ export default function App() {
               <Link2 className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xl md:text-2xl font-black font-mono tracking-tight leading-none">{activeLinks}</div>
-              <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">Active Links</div>
+              <div className={`text-xl md:text-2xl font-black font-mono tracking-tight leading-none ${isDark ? "text-white" : "text-slate-900"}`}>{activeLinks}</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">Active Links</div>
             </div>
           </div>
 
@@ -408,8 +413,8 @@ export default function App() {
               <Globe className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xl md:text-2xl font-black font-mono tracking-tight leading-none">{avgSafetyScore}%</div>
-              <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">AI Safety Scan</div>
+              <div className={`text-xl md:text-2xl font-black font-mono tracking-tight leading-none ${isDark ? "text-white" : "text-slate-900"}`}>{avgSafetyScore}%</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">AI Safety Scan</div>
             </div>
           </div>
 
@@ -422,8 +427,8 @@ export default function App() {
               <AlertCircle className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xl md:text-2xl font-black font-mono tracking-tight leading-none">{threatFlags}</div>
-              <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">Safety Flags</div>
+              <div className={`text-xl md:text-2xl font-black font-mono tracking-tight leading-none ${isDark ? "text-white" : "text-slate-900"}`}>{threatFlags}</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider mt-1.5 leading-none">Safety Flags</div>
             </div>
           </div>
         </div>
@@ -434,7 +439,9 @@ export default function App() {
           {/* LEFT COLUMN: URL Creation Engine */}
           <section className="lg:col-span-5 space-y-6">
             <div className={`p-8 border rounded-3xl transition duration-300 hover:shadow-md ${isDark ? "bg-slate-900/40 border-slate-800" : "bg-white border-slate-200 shadow-sm"}`}>
-              <h2 className="text-md font-bold text-indigo-400 uppercase tracking-widest flex items-center gap-2 mb-6">
+              <h2 className={`text-md font-bold uppercase tracking-widest flex items-center gap-2 mb-6 ${
+                isDark ? "text-indigo-400" : "text-indigo-650"
+              }`}>
                 <Plus className="w-4 h-4" /> Create Custom Short Link
               </h2>
 
@@ -455,7 +462,7 @@ export default function App() {
 
                 {/* Target Destination Input */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-400 block pb-0.5">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block pb-0.5">
                     Destination long URL
                   </label>
                   <input
@@ -473,14 +480,14 @@ export default function App() {
                 {/* Custom Alias & AI Recommendations */}
                 <div className="space-y-2">
                   <div className="flex justify-between items-center pb-0.5">
-                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Custom Alias (Optional)
                     </label>
                     <button
                       type="button"
                       onClick={handleAiSuggest}
                       disabled={isAiSuggesting}
-                      className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1.5 transition disabled:opacity-55"
+                      className="text-xs font-semibold text-indigo-500 dark:text-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-300 flex items-center gap-1.5 transition disabled:opacity-55"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       {isAiSuggesting ? "Analyzing..." : "AI Suggestions"}
@@ -505,7 +512,7 @@ export default function App() {
                   {/* AI Suggested Tags display */}
                   {aiSuggestions.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest animate-pulse">
+                      <div className="text-[10px] font-bold text-indigo-500 dark:text-indigo-400 uppercase tracking-widest animate-pulse">
                         Smart Custom Alias Recommendations:
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -530,7 +537,7 @@ export default function App() {
 
                 {/* Links categories folder selection */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-400 block pb-0.5">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block pb-0.5">
                     Category Tag
                   </label>
                   <select
@@ -550,7 +557,7 @@ export default function App() {
 
                 {/* Additional advanced parameters trigger */}
                 <div className="space-y-3.5 pt-2 border-t border-dashed border-slate-800/10 dark:border-slate-800">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Routing Restrictions & Security
                   </h3>
 
@@ -561,10 +568,10 @@ export default function App() {
                         type="checkbox"
                         checked={enableExpiry}
                         onChange={(e) => setEnableExpiry(e.target.checked)}
-                        className="rounded border-slate-800 text-indigo-600 focus:ring-indigo-500 w-4 h-4 bg-transparent"
+                        className={`rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 bg-transparent ${isDark ? "border-slate-850" : "border-slate-300"}`}
                       />
-                      <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 select-none">
-                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 select-none">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-300" />
                         Configure Expiry Date
                       </span>
                     </label>
@@ -589,10 +596,10 @@ export default function App() {
                         type="checkbox"
                         checked={enablePassword}
                         onChange={(e) => setEnablePassword(e.target.checked)}
-                        className="rounded border-slate-800 text-indigo-600 focus:ring-indigo-500 w-4 h-4 bg-transparent"
+                        className={`rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 bg-transparent ${isDark ? "border-slate-850" : "border-slate-300"}`}
                       />
-                      <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 select-none">
-                        <Key className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 select-none">
+                        <Key className="w-3.5 h-3.5 text-slate-400 dark:text-slate-300" />
                         Credentials Verification Lock
                       </span>
                     </label>
@@ -618,14 +625,14 @@ export default function App() {
                         type="checkbox"
                         checked={oneTime}
                         onChange={(e) => setOneTime(e.target.checked)}
-                        className="rounded border-slate-800 text-indigo-600 focus:ring-indigo-500 w-4 h-4 bg-transparent"
+                        className={`rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 bg-transparent ${isDark ? "border-slate-850" : "border-slate-300"}`}
                       />
-                      <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 select-none">
-                        <Zap className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 select-none">
+                        <Zap className="w-3.5 h-3.5 text-slate-400 dark:text-slate-300" />
                         One-Time redirect lock
                       </span>
                     </label>
-                    <p className="text-[10px] text-slate-500 ml-6.5 mt-0.5 leading-normal">
+                    <p className={`text-[10px] ml-6.5 mt-0.5 leading-normal ${isDark ? "text-slate-550" : "text-slate-500"}`}>
                       URL expires instantly once visited. Successive scans will return a locked state.
                     </p>
                   </div>
@@ -676,7 +683,13 @@ export default function App() {
                     }`}
                   >
                     <span>{tab}</span>
-                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${isCurrent ? "bg-white/20 text-white" : "bg-slate-800/20 text-slate-500"}`}>
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      isCurrent
+                        ? "bg-white/20 text-white"
+                        : isDark
+                        ? "bg-slate-800/25 text-slate-400"
+                        : "bg-slate-200/60 text-slate-600"
+                    }`}>
                       {count}
                     </span>
                   </button>
@@ -688,17 +701,19 @@ export default function App() {
             {loadingUrls ? (
               <div className="py-20 text-center space-y-4">
                 <span className="w-10 h-10 border-4 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin inline-block"></span>
-                <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">Syncing dashboard records...</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">Syncing dashboard records...</p>
               </div>
             ) : filteredUrls.length === 0 ? (
               <div className={`py-16 text-center rounded-2xl border border-dashed ${
                 isDark ? "bg-slate-900/10 border-slate-800" : "bg-slate-100/10 border-slate-200"
               }`}>
-                <div className="p-3 mx-auto w-12 h-12 rounded-full bg-slate-800/20 text-slate-500 flex items-center justify-center mb-4">
+                <div className={`p-3 mx-auto w-12 h-12 rounded-full flex items-center justify-center mb-4 ${
+                  isDark ? "bg-slate-850 text-slate-500" : "bg-slate-100 text-slate-555"
+                }`}>
                   <Link2 className="w-6 h-6" />
                 </div>
-                <h3 className="text-base font-bold text-slate-400">No shortened links currently verified</h3>
-                <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
+                <h3 className="text-base font-bold text-slate-600 dark:text-slate-400">No shortened links currently verified</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
                   {activeFilter === "All"
                     ? "Input a destination target above and explore analytics with smart AI safety reporting."
                     : `No registered destination links matching Category folder "${activeFilter}" yet.`}
@@ -751,6 +766,7 @@ export default function App() {
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
         onSuccess={handleAuthSuccess}
+        isDark={isDark}
       />
 
       {/* Database Control Center / SQL Setup Modal */}
@@ -766,7 +782,7 @@ export default function App() {
             <div className="flex items-start justify-between">
               <div>
                 <h3 className="text-xl font-bold tracking-tight">Database Control Center</h3>
-                <p className="text-xs text-slate-400 mt-1">Configure secure live database clustering with Supabase.</p>
+                <p className={`text-xs mt-1 ${isDark ? "text-slate-400" : "text-slate-500"}`}>Configure secure live database clustering with Supabase.</p>
               </div>
               <button
                 onClick={() => setIsDbStatusOpen(false)}
@@ -781,17 +797,17 @@ export default function App() {
             {/* Connection Telemetry Panel */}
             <div className={`p-5 rounded-2xl border flex items-start gap-4 ${
               dbStatus?.isActive
-                ? "bg-emerald-500/5 border-emerald-500/20 text-emerald-400"
+                ? "bg-emerald-500/5 border-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                 : dbStatus?.isConfigured
-                  ? "bg-amber-500/5 border-amber-500/20 text-amber-400"
+                  ? "bg-amber-500/5 border-amber-500/20 text-text-amber-600 dark:text-amber-400"
                   : isDark ? "bg-slate-950/40 border-slate-800/80 text-sky-400" : "bg-sky-50/20 border-slate-200 text-indigo-700 shadow-inner"
             }`}>
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                 dbStatus?.isActive
-                  ? "bg-emerald-500/10 text-emerald-400"
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                   : dbStatus?.isConfigured
-                    ? "bg-amber-500/10 text-amber-400"
-                    : "bg-indigo-600/10 text-indigo-500"
+                    ? "bg-amber-500/10 text-amber-650 dark:text-amber-400"
+                    : "bg-indigo-605/10 text-indigo-600"
               }`}>
                 <ShieldCheck className="w-5 h-5" />
               </div>
@@ -822,22 +838,22 @@ export default function App() {
 
             {/* Instruction Wizard */}
             <div className="space-y-3.5">
-              <h4 className="text-xs uppercase font-bold tracking-wider text-slate-450">Setup Integration Instructions</h4>
+              <h4 className="text-xs uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">Setup Integration Instructions</h4>
               <ol className={`text-xs space-y-2 leading-relaxed ${isDark ? "text-slate-300" : "text-slate-600"}`}>
                 <li className="flex gap-2.5">
-                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 font-mono text-[10px] shrink-0 font-bold">1</span>
+                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-mono text-[10px] shrink-0 font-bold">1</span>
                   <span>Open your <b>Supabase Dashboard</b> and create a new project.</span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 font-mono text-[10px] shrink-0 font-bold">2</span>
+                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-mono text-[10px] shrink-0 font-bold">2</span>
                   <span>Navigate to <b>Settings &rarr; API</b> and retrieve your API Keys.</span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 font-mono text-[10px] shrink-0 font-bold">3</span>
+                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-mono text-[10px] shrink-0 font-bold">3</span>
                   <span>Attach <b>SUPABASE_URL</b> and <b>SUPABASE_ANON_KEY</b> inside the Secrets panel of AI Studio.</span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 font-mono text-[10px] shrink-0 font-bold">4</span>
+                  <span className="flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-mono text-[10px] shrink-0 font-bold">4</span>
                   <span>Click SQL Editor inside your Supabase dashboard and run the DDL schema script block below to launch table relations!</span>
                 </li>
               </ol>
@@ -846,12 +862,12 @@ export default function App() {
             {/* Schema section */}
             <div className="space-y-2">
               <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Required SQL DDL Script Schema</span>
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Required SQL DDL Script Schema</span>
                 <button
                   onClick={handleCopySql}
                   className={`px-3 py-1 text-[11px] font-bold rounded-lg border transition ${
                     copiedSql 
-                      ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5-no" 
+                      ? "text-emerald-700 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/5" 
                       : isDark ? "hover:bg-slate-800 border-slate-800 text-slate-300" : "hover:bg-slate-100 border-slate-200 text-slate-600 shadow-sm"
                   }`}
                 >

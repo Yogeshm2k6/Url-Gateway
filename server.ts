@@ -67,6 +67,50 @@ function handleAuth(req: express.Request, res: express.Response, next: express.N
 
 app.use(handleAuth);
 
+// Intermediate Referer Proxy to route orphaned relative requests from inside the secure iframe back to their real origin
+app.use((req, res, next) => {
+  const path = req.path;
+  const isLocal = [
+    "/api/auth",
+    "/api/urls",
+    "/api/visits",
+    "/api/proxy",
+    "/api/health",
+    "/api/recommendations",
+    "/api/db-status",
+    "/assets",
+    "/@vite",
+    "/@id",
+    "/src",
+    "/node_modules",
+    "/index.html",
+    "/favicon.ico"
+  ].some(pre => path.startsWith(pre));
+
+  if (isLocal) {
+    return next();
+  }
+
+  const referer = req.headers.referer || (req.headers.Referer as string);
+  if (referer && referer.includes("/api/proxy?url=")) {
+    try {
+      const urlParam = referer.split("url=")[1];
+      if (urlParam) {
+        const decodedUrl = decodeURIComponent(urlParam.split("&")[0]);
+        const targetUrlObj = new URL(decodedUrl);
+        // Build absolute target URL based on the referrer's location
+        const finalTargetUrl = new URL(req.originalUrl, targetUrlObj.href).href;
+        
+        console.log(`[Referer Redirect Proxy]: ${req.originalUrl} referred by ${decodedUrl} -> Redirecting to proxy: ${finalTargetUrl}`);
+        return res.redirect(`/api/proxy?url=${encodeURIComponent(finalTargetUrl)}`);
+      }
+    } catch (e) {
+      console.error("Referer proxy error:", e);
+    }
+  }
+  next();
+});
+
 // ==========================================
 // 1. AUTHENTICATION ENDPOINTS
 // ==========================================
@@ -314,6 +358,352 @@ app.post("/api/urls/recommend-aliases", async (req, res) => {
   }
 });
 
+// Secure link masking/cloaking proxy endpoint to bypass X-Frame-Options inside Private redirect gates
+app.all("/api/proxy", async (req, res) => {
+  const targetUrl = req.query.url as string;
+  if (!targetUrl) {
+    return res.status(400).send("Missing target url");
+  }
+
+  try {
+    let urlString = targetUrl;
+    if (!urlString.startsWith("http://") && !urlString.startsWith("https://")) {
+      urlString = "https://" + urlString;
+    }
+
+    // Build standard proxy fetch options, forwarding standard headers from client browser to bypass Cloudflare
+    const cleanHeaders: any = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      "Cache-Control": "no-cache"
+    };
+
+    // Safely copy browser validation details
+    Object.keys(req.headers).forEach(key => {
+      const lowerKey = key.toLowerCase();
+      if (
+        lowerKey !== "host" &&
+        lowerKey !== "referer" &&
+        lowerKey !== "connection" &&
+        lowerKey !== "accept-encoding" &&
+        lowerKey !== "if-none-match" &&
+        lowerKey !== "if-modified-since" &&
+        lowerKey !== "sec-fetch-site" &&  // Avoid CORS blocks relative to our iframe origin
+        lowerKey !== "sec-fetch-mode"
+      ) {
+        cleanHeaders[key] = req.headers[key];
+      }
+    });
+
+    const fetchOptions: any = {
+      method: req.method,
+      headers: cleanHeaders
+    };
+
+    // Forward the cookies from the client browser associated with this request
+    if (req.headers.cookie) {
+      fetchOptions.headers["Cookie"] = req.headers.cookie;
+    }
+
+    // Forward standard payload contentType if available
+    if (req.headers["content-type"]) {
+      fetchOptions.headers["Content-Type"] = req.headers["content-type"];
+    }
+
+    // Forward body if present for POST/PUT requests
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && req.body) {
+      if (typeof req.body === "object") {
+        fetchOptions.body = JSON.stringify(req.body);
+      } else {
+        fetchOptions.body = req.body;
+      }
+    }
+
+    // Robust manual redirect tracking to prevent undici "redirect count exceeded" loops
+    let currentUrl = urlString;
+    let redirectCount = 0;
+    const maxRedirects = 10;
+    let response: any;
+    const finalFetchOptions = { ...fetchOptions, redirect: "manual" as const };
+    const accumulatedCookies: string[] = [];
+    
+    // Seed initial cookies from request
+    if (req.headers.cookie) {
+      accumulatedCookies.push(req.headers.cookie);
+    }
+
+    while (true) {
+      // Ensure any newly set cookies across the redirect chain are forwarded in the headers
+      if (accumulatedCookies.length > 0) {
+        finalFetchOptions.headers = {
+          ...finalFetchOptions.headers,
+          "Cookie": accumulatedCookies.join("; ")
+        };
+      }
+
+      response = await fetch(currentUrl, finalFetchOptions);
+
+      // Collect any set-cookie cookies from intermediate redirect hops
+      const setCookie = response.headers.get("set-cookie");
+      if (setCookie) {
+        const cookies = setCookie.split(/,(?=[^;]*=)/);
+        cookies.forEach(c => {
+          const cookiePart = c.trim().split(";")[0];
+          if (cookiePart) {
+            accumulatedCookies.push(cookiePart);
+          }
+        });
+        
+        // Also clean up and send back set-cookie back to the client browser
+        const cleanedCookie = setCookie.replace(/Domain=[^;]+/gi, "").replace(/Secure/gi, "");
+        res.setHeader("Set-Cookie", cleanedCookie);
+      }
+
+      if (response.status >= 300 && response.status < 400) {
+        redirectCount++;
+        if (redirectCount > maxRedirects) {
+          console.warn(`Redirect limit (${maxRedirects}) exceeded at: ${currentUrl}`);
+          break;
+        }
+
+        const location = response.headers.get("location");
+        if (!location) {
+          break;
+        }
+
+        const resolvedUrl = new URL(location, currentUrl).href;
+        if (resolvedUrl === currentUrl) {
+          console.warn(`Infinite self-redirect detected at: ${currentUrl}`);
+          break;
+        }
+
+        currentUrl = resolvedUrl;
+        
+        // standard fetch redirection specs: 303 always transitions to GET, 301/302 may transition to GET
+        if (response.status === 303 || ((response.status === 301 || response.status === 302) && finalFetchOptions.method !== "GET")) {
+          finalFetchOptions.method = "GET";
+          delete finalFetchOptions.body;
+          if (finalFetchOptions.headers) {
+            delete finalFetchOptions.headers["Content-Type"];
+          }
+        }
+      } else {
+        break;
+      }
+    }
+
+    const contentType = response.headers.get("content-type") || "";
+
+    if (contentType.includes("text/html")) {
+      let body = await response.text();
+      
+      // Neutralize any Content Security Policy tags
+      body = body.replace(/<meta[^>]*content-security-policy[^>]*>/gi, "");
+      
+      // Ultra-aggressive Frame-Buster and Redirect-Escape Neutralization
+      body = body.replace(/(window\s*\.)?top\s*!==?\s*(window\s*\.)?self/gi, "false");
+      body = body.replace(/(window\s*\.)?self\s*!==?\s*(window\s*\.)?top/gi, "false");
+      body = body.replace(/(window\s*\.)?parent\s*!==?\s*(window\s*\.)?self/gi, "false");
+      body = body.replace(/(window\s*\.)?self\s*!==?\s*(window\s*\.)?parent/gi, "false");
+      body = body.replace(/if\s*\((window\s*\.)?top\s*!==?\s*self\)/gi, "if(false)");
+      body = body.replace(/if\s*\((window\s*\.)?self\s*!==?\s*top\)/gi, "if(false)");
+      body = body.replace(/top\.location\.href\s*=/gi, "window.location.href =");
+      body = body.replace(/top\.location\s*=/gi, "window.location =");
+      body = body.replace(/window\.top\.location\s*=/gi, "window.location =");
+      body = body.replace(/parent\.location\s*=/gi, "window.location =");
+      body = body.replace(/top\.document/gi, "window.document");
+      body = body.replace(/window\.top/gi, "window.self");
+      body = body.replace(/window\.parent/gi, "window.self");
+      
+      // Inject <base href="..."> into <head> for resolving relative paths perfectly
+      // Use the final redirected URL of the response as base URI to ensure correctness
+      const finalBaseUri = currentUrl;
+      const baseTag = `<base href="${finalBaseUri}">`;
+      const interceptorScript = `
+        <script>
+          // Seamless Secure Proxy Link Interceptor
+          (function() {
+            const baseUri = "${finalBaseUri}";
+
+            // Hook window.open to keep everything private within the frame
+            window.open = function(url, target, features) {
+              if (url) {
+                try {
+                  const absUrl = new URL(url, baseUri).href;
+                  window.location.href = '/api/proxy?url=' + encodeURIComponent(absUrl);
+                } catch(e) {
+                  window.location.href = '/api/proxy?url=' + encodeURIComponent(url);
+                }
+              }
+              return null;
+            };
+
+            function resolveUrl(url) {
+              if (!url) return url;
+              try {
+                const absUrl = new URL(url, baseUri).href;
+                
+                // Keep embeds, internal proxies, and API commands local
+                if (absUrl.startsWith(window.location.origin + '/api/proxy') || 
+                    absUrl.includes('youtube.com/embed') || 
+                    absUrl.includes('player.vimeo.com') ||
+                    absUrl.includes('open.spotify.com/embed')) {
+                  return absUrl;
+                }
+                
+                if (absUrl.startsWith('http://') || absUrl.startsWith('https://')) {
+                  return window.location.origin + '/api/proxy?url=' + encodeURIComponent(absUrl);
+                }
+              } catch (e) {
+                console.warn("Proxy link intercept error:", e);
+              }
+              return url;
+            }
+
+            // Hook window.fetch
+            const originalFetch = window.fetch;
+            window.fetch = function(input, init) {
+              if (typeof input === 'string') {
+                input = resolveUrl(input);
+              } else if (input instanceof Request) {
+                try {
+                  const urlObj = new URL(input.url, baseUri);
+                  const proxiedUrl = resolveUrl(urlObj.href);
+                  input = new Request(proxiedUrl, input);
+                } catch(e) {
+                  Object.defineProperty(input, 'url', { value: resolveUrl(input.url), writable: false });
+                }
+              }
+              return originalFetch.apply(this, [input, init]);
+            };
+
+            // Hook XMLHttpRequest
+            const originalOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function(method, url, async, user, password) {
+              const proxiedUrl = resolveUrl(url);
+              return originalOpen.apply(this, [method, proxiedUrl, async !== false, user, password]);
+            };
+
+            // Capture regular link navigation clicks
+            document.addEventListener('click', function(e) {
+              const anchor = e.target.closest('a');
+              if (anchor && anchor.href) {
+                const hrefAttr = anchor.getAttribute('href') || '';
+                if (hrefAttr.startsWith('#')) {
+                  return;
+                }
+                const targetHref = anchor.href;
+                const proxied = resolveUrl(targetHref);
+                if (proxied !== targetHref) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  anchor.target = "_self";
+                  window.location.href = proxied;
+                }
+              }
+            }, true);
+
+            // Capture forms
+            document.addEventListener('submit', function(e) {
+              const form = e.target;
+              if (form && form.action) {
+                const method = (form.method || 'GET').toUpperCase();
+                if (method === 'GET') {
+                  e.preventDefault();
+                  try {
+                    const resolvedAction = new URL(form.action, baseUri).href;
+                    const formData = new FormData(form);
+                    const params = new URLSearchParams();
+                    for (const [key, val] of formData.entries()) {
+                      params.append(key, val);
+                    }
+                    const finalTargetUrl = resolvedAction + (resolvedAction.includes('?') ? '&' : '?') + params.toString();
+                    window.location.href = '/api/proxy?url=' + encodeURIComponent(finalTargetUrl);
+                  } catch (err) {
+                    console.error("Form redirect intercept failed:", err);
+                  }
+                }
+              }
+            }, true);
+          })();
+        </script>
+      `;
+
+      const isSandboxCheck = req.query.sandbox === "1";
+      const injectContent = isSandboxCheck ? baseTag : (baseTag + "\n" + interceptorScript);
+      if (body.includes("<head>")) {
+        body = body.replace("<head>", `<head>\n  ${injectContent}`);
+      } else if (body.includes("<HEAD>")) {
+        body = body.replace("<HEAD>", `<HEAD>\n  ${injectContent}`);
+      } else {
+        body = injectContent + "\n" + body;
+      }
+
+      // Strip security headers that prevent framing
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+      
+      res.removeHeader("X-Frame-Options");
+      res.removeHeader("Content-Security-Policy");
+      res.removeHeader("content-security-policy");
+      res.removeHeader("x-frame-options");
+      
+      return res.send(body);
+    } else {
+      // True Transparent Non-HTML routing: stream back scripts, stylesheets, pictures, JSON APIs
+      res.status(response.status);
+      response.headers.forEach((value, key) => {
+        const lowerKey = key.toLowerCase();
+        if (
+          lowerKey !== "content-security-policy" &&
+          lowerKey !== "content-security-policy-report-only" &&
+          lowerKey !== "x-frame-options" &&
+          lowerKey !== "access-control-allow-origin"
+        ) {
+          res.setHeader(key, value);
+        }
+      });
+
+      // Inject wide open permissive CORS so AJAX code inside iframe succeeds
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "*");
+
+      const buffer = await response.arrayBuffer();
+      return res.send(Buffer.from(buffer));
+    }
+  } catch (error: any) {
+    console.error("Error cloaking proxy:", error);
+    return res.status(500).send(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Private Gate Cloaking Status</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+      </head>
+      <body class="bg-slate-950 text-slate-100 flex items-center justify-center min-h-screen p-6 font-['Inter']">
+        <div class="max-w-md w-full bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-xl text-center space-y-4">
+          <div class="mx-auto flex items-center justify-center w-12 h-12 rounded-full bg-indigo-500/10 text-indigo-400">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+            </svg>
+          </div>
+          <h2 class="text-lg font-bold text-white">Connection Tunnel Offline</h2>
+          <p class="text-xs text-slate-400 leading-relaxed font-medium">To protect your browser confidentiality, this URL gateway enforces military-grade link masking. This target web server rejected our proxy request, but you can securely access it directly.</p>
+          <div class="space-y-2 pt-2">
+            <a href="${targetUrl}" target="_top" class="inline-block w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-semibold transition cursor-pointer text-xs">
+              Decloak & Open Directly
+            </a>
+          </div>
+        </div>
+      </body>
+      </html>
+    `);
+  }
+});
+
 
 // ==========================================
 // 3. SECURE REDIRECT TEMPLATE SCREENS
@@ -391,6 +781,166 @@ function styledPasswordForm(code: string, isError: boolean) {
           </button>
         </form>
       </div>
+    </body>
+    </html>
+  `;
+}
+
+function getEmbedUrl(urlString: string): string {
+  try {
+    let cleanUrl = urlString.trim();
+    if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+      cleanUrl = "https://" + cleanUrl;
+    }
+    const url = new URL(cleanUrl);
+    const host = url.hostname.toLowerCase();
+    
+    // YouTube Support (Watch, Live, Shorts, Embeds, Share links)
+    if (host.includes("youtube.com") || host.includes("youtu.be")) {
+      let videoId = "";
+      if (host.includes("youtu.be")) {
+        videoId = url.pathname.substring(1);
+      } else if (url.pathname.includes("/shorts/")) {
+        videoId = url.pathname.split("/shorts/")[1]?.split(/[?#]/)[0];
+      } else if (url.pathname.includes("/embed/")) {
+        return cleanUrl;
+      } else {
+        videoId = url.searchParams.get("v") || "";
+        if (!videoId && url.pathname.includes("/v/")) {
+          videoId = url.pathname.split("/v/")[1]?.split(/[?#]/)[0];
+        }
+      }
+      if (videoId) {
+        videoId = videoId.split("&")[0];
+        return `https://www.youtube.com/embed/${videoId}?rel=0`;
+      }
+    }
+    
+    // Vimeo Support
+    if (host.includes("vimeo.com")) {
+      if (!host.includes("player.vimeo.com")) {
+        const videoId = url.pathname.substring(1).split(/[?#]/)[0];
+        if (videoId && /^\d+$/.test(videoId)) {
+          return `https://player.vimeo.com/video/${videoId}`;
+        }
+      }
+    }
+
+    // Spotify Embed Support
+    if (host.includes("spotify.com")) {
+      if (!url.pathname.includes("/embed/")) {
+        return `https://open.spotify.com/embed${url.pathname}${url.search}`;
+      }
+    }
+
+    // Google Drive Viewer Support
+    if (host.includes("drive.google.com")) {
+      if (url.pathname.includes("/file/d/") && !url.pathname.endsWith("/preview")) {
+        const fileId = url.pathname.split("/file/d/")[1]?.split("/")[0];
+        if (fileId) {
+          return `https://drive.google.com/file/d/${fileId}/preview`;
+        }
+      }
+    }
+  } catch (e) {
+    console.error("Error in getEmbedUrl helper:", e);
+  }
+  return urlString;
+}
+
+function styledPrivateIframe(originalUrl: string, title: string) {
+  let host = "";
+  try {
+    const parsed = new URL(originalUrl.startsWith("http") ? originalUrl : "https://" + originalUrl);
+    host = parsed.hostname.toLowerCase();
+  } catch (e) {
+    host = "Unknown Host";
+  }
+
+  return `
+    <!DOCTYPE html>
+    <html lang="en" class="h-full w-full m-0 p-0">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Secure Gateway - ${title}</title>
+      <script src="https://cdn.tailwindcss.com"></script>
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    </head>
+    <body class="bg-slate-950 text-slate-100 flex flex-col h-full w-full m-0 p-0 font-['Inter'] items-center justify-center">
+      
+      <div id="status-container" class="max-w-2xl w-full mx-auto px-6 py-12 text-center flex flex-col items-center justify-center space-y-8 animate-in fade-in zoom-in duration-500">
+        
+        <!-- Outer aesthetic container -->
+        <div class="relative w-28 h-28 flex items-center justify-center">
+          <div class="absolute inset-0 rounded-full bg-indigo-500/10 border border-indigo-500/25 animate-ping opacity-60"></div>
+          <div class="absolute -inset-4 rounded-full bg-indigo-500/5 border border-indigo-400/10 animate-pulse"></div>
+          <div class="relative w-20 h-20 rounded-3xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30">
+            <svg id="status-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-10 h-10 animate-pulse">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="text-center space-y-3">
+          <h2 id="status-title" class="text-3xl font-extrabold text-white tracking-tight">Initiating Private Window...</h2>
+          <div class="inline-flex flex-col items-center gap-1">
+            <p class="text-[10px] uppercase font-extrabold tracking-[0.2em] text-slate-500">Target Destination</p>
+            <p class="text-sm font-semibold tracking-wide text-indigo-400 font-mono bg-indigo-500/10 px-4 py-1.5 rounded-lg border border-indigo-500/20">${host}</p>
+          </div>
+        </div>
+
+        <div class="w-full max-w-sm bg-slate-900/80 p-5 border border-slate-800/80 rounded-2xl text-slate-300 text-xs leading-relaxed space-y-3 shadow-inner text-center">
+          <p class="font-medium text-slate-200">
+            Opening your content in a highly secure, decoupled pop-up browser window.
+          </p>
+          <div class="h-px bg-slate-800 w-full rounded-full"></div>
+          <p id="status-details" class="text-[11px] text-slate-400 font-medium">
+            Please wait...
+          </p>
+        </div>
+
+        <!-- Massive central launcher button -->
+        <button id="manual-launch-btn" onclick="launchWindow()" class="hidden px-10 py-5 bg-indigo-600 hover:bg-indigo-500 hover:scale-[1.02] text-white hover:text-white rounded-2xl font-bold text-base shadow-2xl shadow-indigo-600/30 active:scale-95 transition-all items-center gap-4 cursor-pointer">
+          <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+          Open In Private Window
+        </button>
+      </div>
+
+      <script>
+        function launchWindow() {
+          const w = window.outerWidth ? window.outerWidth * 0.8 : 1200;
+          const h = window.outerHeight ? window.outerHeight * 0.8 : 800;
+          const left = (screen.width - w) / 2;
+          const top = (screen.height - h) / 2;
+
+          // Attempt to open in a literal popup/private window
+          const newWin = window.open("${originalUrl}", "_blank", "popup=1,noopener=1,noreferrer=1,width=" + w + ",height=" + h + ",top=" + top + ",left=" + left);
+          
+          if (newWin) {
+            newWin.opener = null;
+            document.getElementById("status-title").innerText = "Secure Window Launched!";
+            document.getElementById("status-details").innerHTML = 'Your content is now playing in a separate private window.<br/><br/>You may safely close this tab.';
+            document.getElementById("status-icon").classList.remove("animate-pulse");
+            document.getElementById("status-icon").innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />';
+            document.getElementById("manual-launch-btn").style.display = "none";
+          } else {
+            // Popup was blocked by browser
+            document.getElementById("status-title").innerText = "Popup Blocked by Browser";
+            document.getElementById("status-title").classList.add("text-amber-500");
+            document.getElementById("status-details").innerHTML = 'Your browser blocked the automatic private window.<br/><br/>Please click the button below to launch it manually.';
+            document.getElementById("manual-launch-btn").style.display = "flex";
+            document.getElementById("status-icon").classList.remove("animate-pulse");
+            document.getElementById("status-icon").innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />';
+          }
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+          setTimeout(() => {
+            launchWindow();
+          }, 600);
+        });
+      </script>
     </body>
     </html>
   `;
@@ -477,7 +1027,13 @@ app.get("/:code", async (req, res, next) => {
   await insertVisit(newVisitorLog);
 
   // Final Redirection!
-  res.redirect(url.originalUrl);
+  if (url.passwordHash) {
+    // When password protected, securely route through private gate portal
+    res.send(styledPrivateIframe(url.originalUrl, url.pageTitle || url.originalUrl));
+  } else {
+    // Normal redirect
+    res.redirect(url.originalUrl);
+  }
 });
 
 // Database connectivity check endpoint
